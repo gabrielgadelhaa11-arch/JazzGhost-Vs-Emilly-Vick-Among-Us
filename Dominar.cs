@@ -18,6 +18,10 @@ public class Duelo : MonoBehaviour
 
     class Lutador { public int hp = 100, ticks; public float cd, dcd, morto, tick; }
 
+    class Zona { public SpriteRenderer r; public Vector2 pos; public Color cor; public float t; }
+    readonly List<Zona> zonas = new List<Zona>();
+    Sprite quadrado;
+
     Lutador[] l;                 // 0 = você, 1 = rival
     PlayerControl rival;
     GameObject arena;
@@ -48,7 +52,7 @@ public class Duelo : MonoBehaviour
         return Fazer(t, largura);
     }
 
-    void Quadro(Sprite s, Vector2 pos, Vector2 escala, Color cor, float z)
+    SpriteRenderer Quadro(Sprite s, Vector2 pos, Vector2 escala, Color cor, float z)
     {
         var g = new GameObject("dominar");
         g.layer = 9;
@@ -58,6 +62,44 @@ public class Duelo : MonoBehaviour
         var r = g.AddComponent<SpriteRenderer>();
         r.sprite = s;
         r.color = cor;
+        return r;
+    }
+
+    // quadrado único: preenchimento suave no centro, borda brilhante e cantoneiras
+    static Sprite FazerZona()
+    {
+        const int n = 128;
+        var t = new Texture2D(n, n);
+        t.wrapMode = TextureWrapMode.Clamp;
+        for (int x = 0; x < n; x++)
+            for (int y = 0; y < n; y++)
+            {
+                int dx = Math.Min(x, n - 1 - x), dy = Math.Min(y, n - 1 - y);
+                int d = Math.Min(dx, dy);                       // distância até a borda
+                float a = .22f + .25f * Mathf.Clamp01(1 - d / 30f); // brilho interno
+                if (d < 5) a = .95f;                            // borda
+                else if (d >= 11 && d < 13) a = .6f;            // linha interna
+                if (Math.Max(dx, dy) < 30 && d < 11) a = 1f;    // cantoneiras
+                t.SetPixel(x, y, new Color(1, 1, 1, a));
+            }
+        t.Apply();
+        return Fazer(t, 3);   // 3x3 unidades
+    }
+
+    void Animar(float dt)
+    {
+        foreach (var z in zonas)
+        {
+            z.t += dt;
+            float k = Mathf.Clamp01(z.t / .35f) - 1;
+            float e = 1 + 2.7f * k * k * k + 1.7f * k * k;     // "pop" com leve quique
+            float s = .3f + .7f * e;
+            z.r.transform.localScale = new Vector3(s, s, 1);
+            float flash = 1 - Mathf.Clamp01(z.t / .35f);        // clarão ao capturar
+            var c = Color.Lerp(z.cor, Color.white, flash * .8f);
+            c.a = .8f + .2f * Mathf.Sin(z.t * 3f);              // pulso
+            z.r.color = c;
+        }
     }
 
     ActionButton bDominar, bDrenar;
@@ -89,12 +131,14 @@ public class Duelo : MonoBehaviour
 
         if (arena) Destroy(arena);
         arena = new GameObject("arena");
+        zonas.Clear();
         if (!branco)
         {
             var t = new Texture2D(1, 1);
             t.SetPixel(0, 0, Color.white);
             t.Apply();
             branco = Fazer(t, 1);
+            quadrado = FazerZona();
             rosa = Carregar("rosa.png", 3);
             icone = Carregar("dominar.png", 1);
             marrom = Carregar("marrom.png", 1.5f);
@@ -131,27 +175,34 @@ public class Duelo : MonoBehaviour
     {
         if (l[i].cd > 0 || l[i].morto > 0) return;
         l[i].cd = 4;
-        var cor = (i == 0) == jazz ? Marrom : Rosa;
-        cor.a = .5f;
+        var cor = (i == 0) == jazz ? new Color(.72f, .43f, .16f) : new Color(1f, .25f, .65f);
         var p = Pos(i);
-        for (int x = -1; x <= 1; x++)
-            for (int y = -1; y <= 1; y++)
-                Quadro(branco, new Vector2(Mathf.Round(p.x) + x, Mathf.Round(p.y) + y), new Vector2(.95f, .95f), cor, .8f);
-        if (Vector2.Distance(p, Pos(1 - i)) < 2f) Dano(1 - i, 10);
+        // toma o lugar das zonas que estiverem embaixo
+        for (int n = zonas.Count - 1; n >= 0; n--)
+            if (Vector2.Distance(zonas[n].pos, p) < 1.8f)
+            {
+                Destroy(zonas[n].r.gameObject);
+                zonas.RemoveAt(n);
+            }
+        var r = Quadro(quadrado, p, Vector2.one, cor, .8f);
+        zonas.Add(new Zona { r = r, pos = p, cor = cor });
+        var alvo = Pos(1 - i);
+        if (Mathf.Abs(alvo.x - p.x) <= 1.5f && Mathf.Abs(alvo.y - p.y) <= 1.5f) Dano(1 - i, 10);
     }
 
     void Drenar(int i)
     {
         var o = l[1 - i];
         if (l[i].dcd > 0 || l[i].morto > 0 || o.morto > 0 || Vector2.Distance(Pos(0), Pos(1)) > 3f) return;
-        l[i].dcd = 20;
-        o.ticks = 4;
-        o.tick = 3;
+        l[i].dcd = 5;
+        o.ticks = 5;   // 5 ticks de 1s
+        o.tick = 1;
     }
 
     void Parar()
     {
         l = null;
+        zonas.Clear();
         if (bDominar) Destroy(bDominar.gameObject);
         if (bDrenar) Destroy(bDrenar.gameObject);
         if (PlayerControl.LocalPlayer) PlayerControl.LocalPlayer.cosmetics.SetName(nomeEu);
@@ -167,6 +218,7 @@ public class Duelo : MonoBehaviour
         float dt = Time.deltaTime;
         tempo -= dt;
         if (tempo <= 0) { Parar(); return; }
+        Animar(dt);
 
         for (int i = 0; i < 2; i++)
         {
@@ -180,9 +232,9 @@ public class Duelo : MonoBehaviour
             }
             else if (a.ticks > 0 && (a.tick -= dt) <= 0)
             {
-                a.tick = 3;
+                a.tick = 1;
                 a.ticks--;
-                Dano(i, 5);
+                Dano(i, 4);
             }
         }
         PlayerControl.LocalPlayer.moveable = l[0].morto <= 0;
@@ -193,7 +245,7 @@ public class Duelo : MonoBehaviour
             (i == 0 ? PlayerControl.LocalPlayer : rival).cosmetics.SetName($"{nome}\n{vida}");
         }
         bDominar.SetCoolDown(l[0].cd, 4);
-        bDrenar.SetCoolDown(l[0].dcd, 20);
+        bDrenar.SetCoolDown(l[0].dcd, 5);
         bDominar.SetEnabled();
         bDrenar.SetEnabled();
 
