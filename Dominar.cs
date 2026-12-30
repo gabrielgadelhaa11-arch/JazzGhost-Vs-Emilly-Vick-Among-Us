@@ -178,7 +178,6 @@ public class Duelo : MonoBehaviour
 
         if (arena) Destroy(arena);
         arena = new GameObject("arena");
-        parte = 50;
         if (!branco)
         {
             var t = new Texture2D(1, 1);
@@ -310,8 +309,6 @@ public class Duelo : MonoBehaviour
             if (Botao(w * .52f, u * .2f, w * .18f, u, "COMEÇAR")) Comecar();
             return;
         }
-        int jz = jazz ? parte : 100 - parte;
-        GUI.Box(new Rect(w * .32f, u * .7f, w * .36f, u * .6f), $"Jazzghost {jz}%  |  {100 - jz}% Emilly");
         float pj = 100f * deJazz / (larg * alt);
         GUI.Box(new Rect(w * .3f, u * .2f, w * .4f, u * .6f), $"Jazzghost {pj:0.0}%  |  {100 - pj:0.0}% Emilly");
         GUI.color = new Color(1f, .25f, .65f);
