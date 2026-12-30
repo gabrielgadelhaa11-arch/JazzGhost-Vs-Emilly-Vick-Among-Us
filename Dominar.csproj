@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net6.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.735" ExcludeAssets="runtime;native" />
+    <PackageReference Include="BepInEx.IL2CPP.MSBuild" Version="2.1.0-rc.1" PrivateAssets="all" />
+    <PackageReference Include="AmongUs.GameLibs.Android" Version="*" PrivateAssets="all" />
+    <EmbeddedResource Include="dominar.png" LogicalName="dominar.png" />
+    <EmbeddedResource Include="rosa.png" LogicalName="rosa.png" />
+    <EmbeddedResource Include="marrom.png" LogicalName="marrom.png" />
+  </ItemGroup>
+</Project>
