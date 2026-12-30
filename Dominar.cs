@@ -24,8 +24,8 @@ public class Duelo : MonoBehaviour
     Sprite branco, rosa, marrom, icone;
     float tempo, ia;
     bool jazz = true;            // seu lado
-    static readonly Color Marrom = new Color(.45f, .27f, .13f, .4f);
-    static readonly Color Rosa = new Color(1f, .2f, .6f, .4f);
+    static readonly Color Marrom = new Color(.45f, .25f, .08f, .32f);
+    static readonly Color Rosa = new Color(1f, .2f, .6f, .22f);
 
     static bool Freeplay() => AmongUsClient.Instance && ShipStatus.Instance && PlayerControl.LocalPlayer
         && AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
@@ -60,6 +60,26 @@ public class Duelo : MonoBehaviour
         r.color = cor;
     }
 
+    ActionButton bDominar, bDrenar;
+    string nomeEu, nomeRival;
+
+    ActionButton Clonar(string texto, Sprite sprite, Action acao)
+    {
+        var kill = HudManager.Instance.KillButton;
+        var g = Instantiate(kill.gameObject, kill.transform.parent);
+        var b = g.GetComponent<ActionButton>();
+        if (sprite) b.graphic.sprite = sprite;
+        var tradutor = b.buttonLabelText.GetComponent<TextTranslatorTMP>();
+        if (tradutor) Destroy(tradutor);
+        b.OverrideText(texto);
+        var toque = g.GetComponent<PassiveButton>();
+        toque.OnClick = new UnityEngine.UI.Button.ButtonClickedEvent();
+        toque.OnClick.AddListener(acao);
+        g.SetActive(true);
+        b.graphic.enabled = true;
+        return b;
+    }
+
     void Comecar()
     {
         rival = null;
@@ -87,6 +107,13 @@ public class Duelo : MonoBehaviour
         Quadro(rosa, c + new Vector2(2.5f, 0), Vector2.one, Color.white, .9f);
         rival.NetTransform.SnapTo(c + new Vector2(2, 0));
         l = new[] { new Lutador(), new Lutador() };
+        nomeEu = PlayerControl.LocalPlayer.Data.PlayerName;
+        nomeRival = rival.Data.PlayerName;
+        var k = HudManager.Instance.KillButton.graphic.sprite;
+        var t2 = icone.texture;
+        var ic = Fazer(t2, Mathf.Max(k.bounds.size.x, k.bounds.size.y) * t2.width / Mathf.Max(t2.width, t2.height));
+        bDominar = Clonar("DOMINAR", ic, (Action)(() => Dominar(0)));
+        bDrenar = Clonar("DRENAR", null, (Action)(() => Drenar(0)));
         tempo = 200;
     }
 
@@ -105,7 +132,7 @@ public class Duelo : MonoBehaviour
         if (l[i].cd > 0 || l[i].morto > 0) return;
         l[i].cd = 4;
         var cor = (i == 0) == jazz ? Marrom : Rosa;
-        cor.a = .85f;
+        cor.a = .5f;
         var p = Pos(i);
         for (int x = -1; x <= 1; x++)
             for (int y = -1; y <= 1; y++)
@@ -125,6 +152,10 @@ public class Duelo : MonoBehaviour
     void Parar()
     {
         l = null;
+        if (bDominar) Destroy(bDominar.gameObject);
+        if (bDrenar) Destroy(bDrenar.gameObject);
+        if (PlayerControl.LocalPlayer) PlayerControl.LocalPlayer.cosmetics.SetName(nomeEu);
+        if (rival) { rival.cosmetics.SetName(nomeRival); rival.MyPhysics.body.velocity = Vector2.zero; }
         if (arena) Destroy(arena);
         if (PlayerControl.LocalPlayer) PlayerControl.LocalPlayer.moveable = true;
     }
@@ -155,11 +186,21 @@ public class Duelo : MonoBehaviour
             }
         }
         PlayerControl.LocalPlayer.moveable = l[0].morto <= 0;
+        for (int i = 0; i < 2; i++)
+        {
+            string nome = (i == 0) == jazz ? "Jazzghost" : "Emilly Vick";
+            string vida = l[i].morto > 0 ? $"MORTO {Mathf.CeilToInt(l[i].morto)}s" : $"{l[i].hp} HP";
+            (i == 0 ? PlayerControl.LocalPlayer : rival).cosmetics.SetName($"{nome}\n{vida}");
+        }
+        bDominar.SetCoolDown(l[0].cd, 4);
+        bDrenar.SetCoolDown(l[0].dcd, 20);
+        bDominar.SetEnabled();
+        bDrenar.SetEnabled();
 
-        if (l[1].morto > 0 || l[0].morto > 0) return;
         Vector2 r = Pos(1), eu = Pos(0);
-        if (Vector2.Distance(r, eu) > 1.2f)
-            rival.NetTransform.SnapTo((Vector2)rival.transform.position + (eu - r).normalized * 1.5f * dt);
+        bool anda = l[0].morto <= 0 && l[1].morto <= 0 && Vector2.Distance(r, eu) > 1.2f;
+        rival.MyPhysics.body.velocity = anda ? (eu - r).normalized * 1.8f : Vector2.zero;
+        if (l[1].morto > 0 || l[0].morto > 0) return;
         if ((ia -= dt) <= 0)
         {
             ia = 1.5f;
@@ -169,21 +210,6 @@ public class Duelo : MonoBehaviour
     }
 
     static bool Botao(float x, float y, float w, float h, string texto) => GUI.Button(new Rect(x, y, w, h), texto);
-
-    static bool Icone(float x, float y, float t, Sprite s, float espera)
-    {
-        var r = new Rect(x, y, t, t);
-        bool toque = GUI.Button(r, "");
-        var q = s.textureRect;
-        float tw = s.texture.width, th = s.texture.height, m = Mathf.Max(q.width, q.height);
-        float lw = t * q.width / m, lh = t * q.height / m;
-        GUI.color = espera > 0 ? new Color(1, 1, 1, .35f) : Color.white;
-        GUI.DrawTextureWithTexCoords(new Rect(x + (t - lw) / 2, y + (t - lh) / 2, lw, lh), s.texture,
-            new Rect(q.x / tw, q.y / th, q.width / tw, q.height / th));
-        GUI.color = Color.white;
-        if (espera > 0) GUI.Box(new Rect(x + t * .25f, y + t * .3f, t * .5f, t * .4f), $"{Mathf.CeilToInt(espera)}s");
-        return toque;
-    }
 
     void OnGUI()
     {
@@ -197,12 +223,7 @@ public class Duelo : MonoBehaviour
             if (Botao(w * .52f, u * .2f, w * .18f, u, "COMEÇAR")) Comecar();
             return;
         }
-        string eu = jazz ? "Jazzghost" : "Emilly Vick", ele = jazz ? "Emilly Vick" : "Jazzghost";
-        string Estado(Lutador a) => a.morto > 0 ? $"MORTO {Mathf.CeilToInt(a.morto)}s" : $"{a.hp} HP";
-        GUI.Box(new Rect(w * .25f, u * .2f, w * .5f, u * .6f), $"{eu}: {Estado(l[0])}  |  {Mathf.CeilToInt(tempo)}s  |  {ele}: {Estado(l[1])}");
-        if (Botao(w * .46f, u * .9f, w * .08f, u * .6f, "Parar")) { Parar(); return; }
-        float t = u * 1.6f, y = h - u * 1.8f;
-        if (Icone(w * .5f - t - 10, y, t, icone, l[0].cd)) Dominar(0);
-        if (Icone(w * .5f + 10, y, t, HudManager.Instance.KillButton.graphic.sprite, l[0].dcd)) Drenar(0);
+        GUI.Box(new Rect(w * .44f, u * 1.4f, w * .12f, u * .6f), $"{Mathf.CeilToInt(tempo)}s");
+        if (Botao(w * .44f, u * 2.1f, w * .12f, u * .6f, "Parar")) Parar();
     }
 }
