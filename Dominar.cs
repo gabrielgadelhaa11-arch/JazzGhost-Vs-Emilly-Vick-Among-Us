@@ -207,7 +207,7 @@ public class Duelo : MonoBehaviour
         clarao.color = new Color(1, 1, 1, brilho * 1.8f);
     }
 
-    ActionButton bDominar, bDrenar, bKill;
+    ActionButton bDominar, bKill;
     string nomeEu, nomeRival;
 
     ActionButton Clonar(string texto, Sprite sprite, Action acao)
@@ -300,7 +300,6 @@ public class Duelo : MonoBehaviour
         if (l.ContainsKey(PlayerControl.LocalPlayer.PlayerId))   // quem so assiste nao ganha botoes
         {
             bDominar = Clonar("DOMINAR", ic, (Action)(() => Pedir(0)));
-            bDrenar = Clonar("DRENAR", null, (Action)(() => Pedir(1)));
             bKill = Clonar("KILL", null, (Action)(() => Pedir(2)));
         }
         aviso = 5;
@@ -316,7 +315,7 @@ public class Duelo : MonoBehaviour
         if (Host) Executar(a, acao);
         else
         {
-            if (acao == 0) a.cd = 4; else if (acao == 1) a.dcd = 5; else a.kcd = 5;   // trava na hora, sem clique duplo
+            if (acao == 0) a.cd = 2; else if (acao == 1) a.dcd = 5; else a.kcd = 5;   // trava na hora, sem clique duplo
             var w = Abrir(ACAO);
             w.Write(acao);
             Enviar(w);
@@ -343,19 +342,13 @@ public class Duelo : MonoBehaviour
         if (acao == 0)
         {
             if (a.cd > 0) return;
-            a.cd = 4;
+            a.cd = 2;
             var p = a.p.GetTruePosition() - origem;
             int cx = Mathf.FloorToInt(p.x), cy = Mathf.FloorToInt(p.y);
             Conquistar(cx, cy, a.jazz);
             var w = Abrir(CONQUISTA);
             w.Write(cx); w.Write(cy); w.Write(a.jazz);
             Enviar(w);
-            foreach (var o in l.Values)
-            {
-                if (o.jazz == a.jazz || !o.p) continue;
-                var q = o.p.GetTruePosition() - origem;
-                if (Math.Abs(Mathf.FloorToInt(q.x) - cx) <= 1 && Math.Abs(Mathf.FloorToInt(q.y) - cy) <= 1) Dano(o, 10);
-            }
         }
         else if (acao == 2)
         {
@@ -363,14 +356,6 @@ public class Duelo : MonoBehaviour
             if (a.kcd > 0 || o == null) return;
             a.kcd = 5;
             Dano(o, 25);
-        }
-        else if (acao == 1)
-        {
-            var o = Alvo(a);
-            if (a.dcd > 0 || o == null) return;
-            a.dcd = 5;
-            o.ticks = 5;
-            o.tick = 1;
         }
     }
 
@@ -427,7 +412,6 @@ public class Duelo : MonoBehaviour
             if (a.p) a.p.cosmetics.SetName(a.nome);
         l.Clear();
         if (bDominar) Destroy(bDominar.gameObject);
-        if (bDrenar) Destroy(bDrenar.gameObject);
         if (bKill) Destroy(bKill.gameObject);
         if (arena) Destroy(arena);
         if (PlayerControl.LocalPlayer) PlayerControl.LocalPlayer.moveable = true;
@@ -462,7 +446,6 @@ public class Duelo : MonoBehaviour
             a.morto = Mathf.Max(0, a.morto - dt);
             if (!Host) continue;
             if (estava && a.morto <= 0) a.hp = 100;
-            if (a.ticks > 0 && (a.tick -= dt) <= 0) { a.tick = 1; a.ticks--; Dano(a, 4); }
         }
         if (Host && (envio -= dt) <= 0)
         {
@@ -503,11 +486,9 @@ public class Duelo : MonoBehaviour
         }
         if (!l.TryGetValue(PlayerControl.LocalPlayer.PlayerId, out var eu)) return;
         PlayerControl.LocalPlayer.moveable = eu.morto <= 0;
-        bDominar.SetCoolDown(eu.cd, 4);
-        bDrenar.SetCoolDown(eu.dcd, 5);
+        bDominar.SetCoolDown(eu.cd, 2);
         if (eu.morto <= 0 && eu.cd <= 0) bDominar.SetEnabled(); else bDominar.SetDisabled();
         // so acende com inimigo perto
-        if (eu.morto <= 0 && eu.dcd <= 0 && Alvo(eu) != null) bDrenar.SetEnabled(); else bDrenar.SetDisabled();
         bKill.SetCoolDown(eu.kcd, 5);
         if (eu.morto <= 0 && eu.kcd <= 0 && Alvo(eu, 1.6f) != null) bKill.SetEnabled(); else bKill.SetDisabled();
     }
@@ -554,12 +535,13 @@ public class Duelo : MonoBehaviour
             return;
         }
         float pj = 100f * deJazz / (larg * alt);
-        GUI.Box(new Rect(w * .3f, u * .2f, w * .4f, u * .6f), $"Jazzghost {pj:0.0}%  |  {100 - pj:0.0}% Emilly");
+        int seg = Mathf.Max(0, Mathf.CeilToInt(tempo));
+        GUI.skin.box.alignment = TextAnchor.MiddleCenter;
+        GUI.Box(new Rect(w * .25f, u * .2f, w * .5f, u * .6f), $"TEMPO {seg / 60}:{seg % 60:00}  -  Jazz {pj:0.0}% x {100 - pj:0.0}% Emilly");
         GUI.color = new Color(1f, .25f, .65f);
         GUI.DrawTexture(new Rect(w * .3f, u * .85f, w * .4f, u * .2f), Texture2D.whiteTexture);
         GUI.color = new Color(.62f, .36f, .12f);
         GUI.DrawTexture(new Rect(w * .3f, u * .85f, w * .4f * pj / 100f, u * .2f), Texture2D.whiteTexture);
         GUI.color = Color.white;
-        GUI.Box(new Rect(w * .44f, u * 1.2f, w * .12f, u * .6f), $"{Mathf.CeilToInt(tempo)}s");
     }
 }
